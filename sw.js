@@ -1,6 +1,6 @@
 /* Service worker của app Kho Win Win: lưu sẵn trang vỏ + icon để app mở ngay (kể cả khi mạng chập chờn).
    Dữ liệu kho luôn lấy trực tiếp từ Google (không lưu tạm), nên không bao giờ hiện số liệu cũ. */
-const CACHE = 'kho-winwin-v2';
+const CACHE = 'kho-winwin-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
