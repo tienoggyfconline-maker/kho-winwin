@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kho Win Win</title>
+<meta name="description" content="Quản lý kho Win Win Coffee">
+<meta name="theme-color" content="#2A1B14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kho Win Win">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;color:#F2ECE7;font:15px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;
+ background:linear-gradient(#1E1510 50%,#FFFFFF 50%)}
+/* Bên trong khung, env(safe-area-*) luôn = 0 → trang vỏ chừa chỗ tai thỏ (trên) và thanh vuốt (dưới) */
+#app{position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);
+ width:100%;height:calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom));border:0;display:block;background:#F6F3F0}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;
+ background:radial-gradient(900px 500px at 15% -10%,#5A3A24 0%,transparent 60%),linear-gradient(160deg,#21170F,#0F0B09);z-index:5}
+.scr.on{display:flex}
+.logo{width:76px;height:76px;border-radius:22px;box-shadow:0 14px 40px rgba(233,180,122,.25)}
+h1{font-size:20px;margin:4px 0 0}
+p{margin:0;color:#CDBFB5;max-width:420px}
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(224,184,146,.25);border-top-color:#E0B892;animation:sp .8s linear infinite;margin-top:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.card{width:min(440px,100%);background:#FFFFFF;color:#1F1611;border-radius:22px;padding:24px 22px;text-align:left;box-shadow:0 30px 90px rgba(0,0,0,.45)}
+.card h2{margin:0 0 6px;font-size:18px}.card p{color:#6B5B51;font-size:13.5px;max-width:none}
+textarea{width:100%;min-height:96px;margin:14px 0 6px;padding:11px 12px;border:1px solid #E7DFD8;border-radius:12px;font:16px/1.4 inherit;resize:vertical;outline:none}
+textarea:focus{border-color:#7A5233;box-shadow:0 0 0 3px rgba(122,82,51,.2)}
+.err{color:#C0262D;font-size:13px;min-height:18px}
+button{all:unset;cursor:pointer;display:inline-flex;justify-content:center;align-items:center;gap:8px;box-sizing:border-box;min-height:44px;padding:0 18px;border-radius:12px;font-weight:700;background:#7A5233;color:#fff}
+.card button{width:100%;margin-top:6px}
+button.g{background:rgba(255,255,255,.1);color:#F2ECE7;border:1px solid rgba(255,255,255,.15)}
+small{color:#9C8F87}
+</style>
+</head>
+<body>
+<iframe id="app" title="Kho Win Win" allow="clipboard-read; clipboard-write; fullscreen" hidden></iframe>
+
+<!-- Màn hình chờ -->
+<div class="scr on" id="splash">
+ <img class="logo" src="icon-192.png" alt="">
+ <h1>Kho Win Win</h1>
+ <p id="splashTxt">Đang mở kho…</p>
+ <div class="spin"></div>
+</div>
+
+<!-- Mất mạng -->
+<div class="scr" id="offline">
+ <img class="logo" src="icon-192.png" alt="">
+ <h1>Không có kết nối mạng</h1>
+ <p>Kho Win Win cần Internet để đọc và ghi dữ liệu Google Sheets. Hãy bật Wi‑Fi hoặc 4G rồi thử lại.</p>
+ <button onclick="moApp()">Thử lại</button>
+</div>
+
+<!-- Cài đặt lần đầu: dán link Web App -->
+<div class="scr" id="setup">
+ <div class="card">
+  <h2>Kết nối Web App kho</h2>
+  <p>Dán <b>link Web App đầy đủ</b> (có <b>?k=…</b>) lấy ở ô <b>B27</b> tab <b>CAU_HINH</b> của file Quản Lý Kho Win Win. Chỉ cần làm một lần trên mỗi máy.</p>
+  <textarea id="lnk" placeholder="https://script.google.com/macros/s/…/exec?k=…" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+  <div class="err" id="lnkErr"></div>
+  <button onclick="luuLink()">Lưu và mở kho</button>
+  <p style="margin-top:12px"><small>Link chỉ được lưu trên máy này, không gửi đi đâu khác.</small></p>
+ </div>
+</div>
+
+<script>
+/* Trang vỏ PWA của Web App Kho Win Win.
+   • Cài ra màn hình chính như app thật (manifest + service worker + icon).
+   • Nhúng Web App Apps Script toàn màn hình.
+   • Giữ TÊN và PHIÊN ĐĂNG NHẬP trong bộ nhớ của chính app (bền hơn bộ nhớ của khung Google trên điện thoại),
+     rồi gửi lại cho Web App mỗi lần mở → không phải chọn/nhập lại tên. */
+var K_LINK='wwPwaLink',K_TEN='wwPwaTen',K_PHIEN='wwPwaPhien';
+var $=function(i){return document.getElementById(i);};
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null||v==='')localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){return null;}}
+function man(id){['splash','offline','setup'].forEach(function(s){$(s).classList.toggle('on',s===id);});}
+
+/** Kiểm tra link Web App: phải là script.google.com/.../exec và có mã truy cập k */
+function chuanLink(s){
+ s=String(s||'').trim();var m=s.match(/https:\/\/script\.google\.com\/[^\s"'<>]+/);if(!m)return '';
+ try{var u=new URL(m[0]);if(!/\/exec$/.test(u.pathname)||!u.searchParams.get('k'))return '';
+  return u.origin+u.pathname+'?k='+encodeURIComponent(u.searchParams.get('k'));}catch(e){return '';}
+}
+
+function moApp(){
+ var link=ls(K_LINK);
+ if(!link){man('setup');setTimeout(function(){$('lnk').focus();},100);return;}
+ if(!navigator.onLine){man('offline');return;}
+ man('splash');$('splashTxt').textContent='Đang mở kho…';
+ var src=link+'&pwa=1',ten=ls(K_TEN),phien=ls(K_PHIEN);
+ if(ten)src+='&u='+encodeURIComponent(ten);
+ if(phien)src+='&s='+encodeURIComponent(phien);
+ var f=$('app');f.hidden=false;
+ f.onload=function(){setTimeout(function(){man('');},350);};
+ f.src=src;
+ // Mạng chậm: vẫn hiện app sau tối đa 12 giây (Web App tự báo lỗi nếu có)
+ setTimeout(function(){if($('splash').classList.contains('on'))$('splashTxt').textContent='Mạng hơi chậm, vẫn đang tải…';},6000);
+ setTimeout(function(){man('');},12000);
+}
+
+function luuLink(){
+ var l=chuanLink($('lnk').value);
+ if(!l){$('lnkErr').textContent='Link chưa đúng. Cần dạng https://script.google.com/macros/s/…/exec?k=… (copy nguyên ô B27).';return;}
+ ls(K_LINK,l);$('lnkErr').textContent='';moApp();
+}
+
+/* Web App gửi tên + phiên mỗi khi đăng nhập / đổi tên / đăng xuất */
+window.addEventListener('message',function(e){
+ var o=String(e.origin||'');
+ if(!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(o)&&o!=='https://script.google.com')return;
+ var d=e.data;if(!d||d.wwKho!==1)return;
+ if(typeof d.ten==='string'&&d.ten)ls(K_TEN,d.ten.slice(0,40));
+ if(typeof d.phien==='string')ls(K_PHIEN,d.phien);   // chuỗi rỗng = đã đăng xuất → xóa
+});
+
+window.addEventListener('online',function(){if($('offline').classList.contains('on'))moApp();});
+
+/* Mở bằng ?link=… (gửi link cài sẵn cho nhân viên) hoặc ?reset=1 (đổi link Web App) */
+(function(){
+ var q=new URLSearchParams(location.search),doi=false;
+ if(q.get('reset')==='1'){[K_LINK,K_TEN,K_PHIEN].forEach(function(k){ls(k,null);});doi=true;}
+ var l=q.get('link')&&chuanLink(q.get('link'));if(l){ls(K_LINK,l);doi=true;}
+ if(doi)history.replaceState(null,'',location.pathname);
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+ moApp();
+})();
+</script>
+</body>
+</html>
